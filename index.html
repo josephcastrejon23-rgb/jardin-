@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>El Jardín de Zarelly ❤️</title>
+    <link href="https://fonts.googleapis.com/css2?family=Dancing+Script:wght@700&family=Quicksand:wght@300;500&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.5.1/dist/confetti.browser.min.js"></script>
+    <style>
+        :root {
+            --rose: #ff8fa3;
+            --gold: #ffb703;
+            --dark: #1a0a0d;
+        }
+
+        body, html {
+            margin: 0; padding: 0; width: 100%; height: 100%;
+            overflow: hidden; background: var(--dark);
+            font-family: 'Quicksand', sans-serif;
+        }
+
+        canvas { position: fixed; top: 0; left: 0; cursor: crosshair; }
+
+        #ui-overlay {
+            position: fixed; top: 20px; width: 100%; text-align: center;
+            color: white; z-index: 10; pointer-events: none;
+        }
+
+        h1 { font-family: 'Dancing Script', cursive; font-size: 2.2rem; margin: 0; color: var(--rose); }
+        p { font-size: 0.9rem; opacity: 0.8; letter-spacing: 1px; }
+
+        /* Cartas Ocultas */
+        .secret-card {
+            position: fixed; width: 80px; height: 110px;
+            background: rgba(255, 255, 255, 0.1);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            border-radius: 10px; display: flex; align-items: center;
+            justify-content: center; font-size: 2rem;
+            filter: blur(20px); opacity: 0;
+            transition: 1s all ease; z-index: 5;
+            pointer-events: none;
+        }
+
+        .found { filter: blur(0px); opacity: 1; background: rgba(255, 255, 255, 0.9); pointer-events: all; box-shadow: 0 0 20px var(--rose); }
+
+        /* Posiciones de esquinas */
+        #c1 { top: 80px; left: 20px; }
+        #c2 { top: 80px; right: 20px; }
+        #c3 { bottom: 40px; left: 20px; }
+        #c4 { bottom: 40px; right: 20px; }
+
+        /* Modal Final */
+        #win-modal {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.9); z-index: 100;
+            display: none; flex-direction: column; justify-content: center;
+            align-items: center; text-align: center; color: white;
+            padding: 30px; box-sizing: border-box; backdrop-filter: blur(5px);
+        }
+
+        .btn-final {
+            background: var(--rose); color: white; border: none;
+            padding: 15px 40px; border-radius: 50px; font-size: 1.2rem;
+            font-weight: bold; cursor: pointer; margin-top: 25px;
+            box-shadow: 0 0 20px var(--rose);
+        }
+    </style>
+</head>
+<body>
+
+<div id="ui-overlay">
+    <h1>El Jardín Mágico</h1>
+    <p>Acaricia la pantalla para encontrar mis mensajes ocultos...</p>
+</div>
+
+<div id="c1" class="secret-card" onclick="showMsg('Eres la flor más bella ❤️')">🌸</div>
+<div id="c2" class="secret-card" onclick="showMsg('Mi lugar seguro eres tú ✨')">🏠</div>
+<div id="c3" class="secret-card" onclick="showMsg('Amo cada parte de ti 🌹')">💖</div>
+<div id="c4" class="secret-card" onclick="showMsg('José y Zarelly por siempre ♾️')">👩‍❤️‍👨</div>
+
+<div id="win-modal">
+    <h2 style="font-family: 'Dancing Script'; font-size: 3rem; color: var(--rose);">Jardín Completado</h2>
+    <p style="font-size: 1.2rem;">Has iluminado toda la oscuridad de mi mundo con tu luz.</p>
+    <div id="final-letter" style="font-style: italic; margin: 20px 0; line-height: 1.6;">
+        "Zarelly, así como este jardín, mi amor por ti florece más cada vez que me tocas el corazón. Gracias por ser mi magia."
+    </div>
+    <button class="btn-final" onclick="finalCelebrate()">¡TE AMO INFINITO!</button>
+</div>
+
+<canvas id="garden"></canvas>
+
+<script>
+    const canvas = document.getElementById('garden');
+    const ctx = canvas.getContext('2d');
+    let foundCount = 0;
+    const cards = [
+        {id: 'c1', x: 20, y: 80, found: false},
+        {id: 'c2', x: window.innerWidth - 100, y: 80, found: false},
+        {id: 'c3', x: 20, y: window.innerHeight - 150, found: false},
+        {id: 'c4', x: window.innerWidth - 100, y: window.innerHeight - 150, found: false}
+    ];
+
+    function init() {
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+    }
+    window.addEventListener('resize', init);
+    init();
+
+    // Partículas de fondo
+    const particles = [];
+    class Petal {
+        constructor(x, y) {
+            this.x = x; this.y = y;
+            this.size = Math.random() * 5 + 2;
+            this.color = `hsla(${Math.random() * 30 + 340}, 100%, 70%, 0.8)`;
+            this.vX = Math.random() * 2 - 1;
+            this.vY = Math.random() * 2 - 1;
+            this.alpha = 1;
+        }
+        draw() {
+            ctx.globalAlpha = this.alpha;
+            ctx.fillStyle = this.color;
+            ctx.beginPath();
+            ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
+            ctx.fill();
+        }
+        update() {
+            this.x += this.vX;
+            this.y += this.vY;
+            this.alpha -= 0.01;
+        }
+    }
+
+    function handleTouch(e) {
+        const x = e.touches ? e.touches[0].clientX : e.clientX;
+        const y = e.touches ? e.touches[0].clientY : e.clientY;
+        
+        for(let i=0; i<5; i++) particles.push(new Petal(x, y));
+
+        // Revisar si está cerca de una carta
+        cards.forEach(card => {
+            if(!card.found) {
+                const dx = x - (card.id.includes('2') || card.id.includes('4') ? window.innerWidth - 60 : 60);
+                const dy = y - (card.id.includes('3') || card.id.includes('4') ? window.innerHeight - 90 : 130);
+                const dist = Math.sqrt(dx*dx + dy*dy);
+                if(dist < 80) {
+                    card.found = true;
+                    document.getElementById(card.id).classList.add('found');
+                    foundCount++;
+                    if(foundCount === 4) setTimeout(checkWin, 1500);
+                }
+            }
+        });
+    }
+
+    canvas.addEventListener('mousemove', handleTouch);
+    canvas.addEventListener('touchmove', (e) => {
+        e.preventDefault();
+        handleTouch(e);
+    }, {passive: false});
+
+    function animate() {
+        ctx.fillStyle = 'rgba(26, 10, 13, 0.15)';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        
+        particles.forEach((p, i) => {
+            p.update();
+            p.draw();
+            if(p.alpha <= 0) particles.splice(i, 1);
+        });
+        requestAnimationFrame(animate);
+    }
+    animate();
+
+    function showMsg(m) {
+        alert(m);
+    }
+
+    function checkWin() {
+        document.getElementById('win-modal').style.display = 'flex';
+        confetti({ particleCount: 150, spread: 70, origin: { y: 0.6 } });
+    }
+
+    function finalCelebrate() {
+        const end = Date.now() + (10 * 1000);
+        (function frame() {
+            confetti({ particleCount: 3, angle: 60, spread: 55, origin: { x: 0 }, colors: ['#ff8fa3', '#ffffff'] });
+            confetti({ particleCount: 3, angle: 120, spread: 55, origin: { x: 1 }, colors: ['#ff8fa3', '#ffffff'] });
+            if (Date.now() < end) requestAnimationFrame(frame);
+        }());
+        alert("¡TE AMO INFINITO, ZARELLY! ❤️ Gracias por completar nuestro jardín.");
+    }
+</script>
+
+</body>
+</html>
